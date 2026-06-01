@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Buggy JS Chess</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      background: #222;
+      color: white;
+    }
+
+    h1 {
+      margin-bottom: 8px;
+    }
+
+    #status {
+      margin: 12px;
+      font-size: 18px;
+    }
+
+    #board {
+      display: grid;
+      grid-template-columns: repeat(8, 70px);
+      grid-template-rows: repeat(8, 70px);
+      border: 4px solid #111;
+    }
+
+    .square {
+      width: 70px;
+      height: 70px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 42px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .light {
+      background: #f0d9b5;
+    }
+
+    .dark {
+      background: #b58863;
+    }
+
+    .selected {
+      outline: 4px solid yellow;
+      outline-offset: -4px;
+    }
+
+    .valid {
+      box-shadow: inset 0 0 0 5px rgba(0, 255, 0, 0.4);
+    }
+
+    button {
+      margin-top: 14px;
+      padding: 8px 14px;
+      font-size: 16px;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <h1>Buggy JavaScript Chess</h1>
+  <div id="status">White to move</div>
+  <div id="board"></div>
+  <button onclick="resetGame()">Reset Game</button>
+
+  <script>
+    const pieces = {
+      white: {
+        king: "♔",
+        queen: "♕",
+        rook: "♖",
+        bishop: "♗",
+        knight: "♘",
+        pawn: "♙"
+      },
+      black: {
+        king: "♚",
+        queen: "♛",
+        rook: "♜",
+        bishop: "♝",
+        knight: "♞",
+        pawn: "♟"
+      }
+    };
+
+    let board;
+    let selected = null;
+    let currentTurn = "white";
+    let validMoves = [];
+
+    function createInitialBoard() {
+      return [
+        [
+          piece("black", "rook"),
+          piece("black", "knight"),
+          piece("black", "bishop"),
+          piece("black", "queen"),
+          piece("black", "king"),
+          piece("black", "bishop"),
+          piece("black", "knight"),
+          piece("black", "rook")
+        ],
+        Array(8).fill(null).map(() => piece("black", "pawn")),
+        Array(8).fill(null),
+        Array(8).fill(null),
+        Array(8).fill(null),
+        Array(8).fill(null),
+        Array(8).fill(null).map(() => piece("white", "pawn")),
+        [
+          piece("white", "rook"),
+          piece("white", "knight"),
+          piece("white", "bishop"),
+          piece("white", "queen"),
+          piece("white", "king"),
+          piece("white", "bishop"),
+          piece("white", "knight"),
+          piece("white", "rook")
+        ]
+      ];
+    }
+
+    function piece(color, type) {
+      return {
+        color,
+        type,
+        symbol: pieces[color][type],
+        hasMoved: false
+      };
+    }
+
+    function renderBoard() {
+      const boardElement = document.getElementById("board");
+      boardElement.innerHTML = "";
+
+      for (let row = 0; row < 8; row++) {
+        for (let col = 0; col < 8; col++) {
+          const square = document.createElement("div");
+          square.className = "square " + ((row + col) % 2 === 0 ? "light" : "dark");
+
+          if (selected && selected.row === row && selected.col === col) {
+            square.classList.add("selected");
+          }
+
+          if (validMoves.some(move => move.row === row && move.col === col)) {
+            square.classList.add("valid");
+          }
+
+          const currentPiece = board[row][col];
+          if (currentPiece) {
+            square.textContent = currentPiece.symbol;
+          }
+
+          square.addEventListener("click", () => handleSquareClick(row, col));
+          boardElement.appendChild(square);
+        }
+      }
+
+      document.getElementById("status").textContent =
+        currentTurn[0].toUpperCase() + currentTurn.slice(1) + " to move";
+    }
+
+    function handleSquareClick(row, col) {
+      const clickedPiece = board[row][col];
+
+      if (selected) {
+        const isValid = validMoves.some(move => move.row === row && move.col === col);
+
+        if (isValid) {
+          movePiece(selected.row, selected.col, row, col);
+          selected = null;
+          validMoves = [];
+          currentTurn = currentTurn === "white" ? "black" : "white";
+          renderBoard();
+          return;
+        }
+
+        selected = null;
+        validMoves = [];
+      }
+
+      if (clickedPiece && clickedPiece.color === currentTurn) {
+        selected = { row, col };
+        validMoves = getValidMoves(row, col);
+      }
+
+      renderBoard();
+    }
+
+    function movePiece(fromRow, fromCol, toRow, toCol) {
+      const movingPiece = board[fromRow][fromCol];
+
+      board[toRow][toCol] = movingPiece;
+      board[fromRow][fromCol] = null;
+      movingPiece.hasMoved = true;
+
+      // Simple pawn promotion.
+      if (movingPiece.type === "pawn") {
+        if (
+          (movingPiece.color === "white" && toRow === 0) ||
+          (movingPiece.color === "black" && toRow === 7)
+        ) {
+          movingPiece.type = "queen";
+          movingPiece.symbol = pieces[movingPiece.color].queen;
+        }
+      }
+    }
+
+    function getValidMoves(row, col) {
+      const currentPiece = board[row][col];
+      if (!currentPiece) return [];
+
+      switch (currentPiece.type) {
+        case "pawn":
+          return getPawnMoves(row, col, currentPiece);
+        case "rook":
+          return getRookMoves(row, col, currentPiece);
+        case "bishop":
+          return getBishopMoves(row, col, currentPiece);
+        case "queen":
+          return [
+            ...getRookMoves(row, col, currentPiece),
+            ...getBishopMoves(row, col, currentPiece)
+          ];
+        case "king":
+          return getKingMoves(row, col, currentPiece);
+        case "knight":
+          return getKnightMoves(row, col, currentPiece);
+        default:
+          return [];
+      }
+    }
+
+    function getPawnMoves(row, col, currentPiece) {
+      const moves = [];
+      const direction = currentPiece.color === "white" ? -1 : 1;
+      const startRow = currentPiece.color === "white" ? 6 : 1;
+
+      const oneStep = row + direction;
+      const twoStep = row + direction * 2;
+
+      if (isInside(oneStep, col) && !board[oneStep][col]) {
+        moves.push({ row: oneStep, col });
+
+        // BUG: This allows a two-square pawn move even if the pawn has already moved
+        // but somehow returns to its start row.
+        if (row === startRow && !board[twoStep][col]) {
+          moves.push({ row: twoStep, col });
+        }
+      }
+
+      for (const dc of [-1, 1]) {
+        const captureRow = row + direction;
+        const captureCol = col + dc;
+
+        if (isInside(captureRow, captureCol)) {
+          const target = board[captureRow][captureCol];
+
+          if (target && target.color !== currentPiece.color) {
+            moves.push({ row: captureRow, col: captureCol });
+          }
+
+          // BUG: Pawns can also capture empty diagonal squares.
+          // This is intentionally wrong.
+          if (!target) {
+            moves.push({ row: captureRow, col: captureCol });
+          }
+        }
+      }
+
+      return moves;
+    }
+
+    function getRookMoves(row, col, currentPiece) {
+      return getSlidingMoves(row, col, currentPiece, [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1]
+      ]);
+    }
+
+    function getBishopMoves(row, col, currentPiece) {
+      return getSlidingMoves(row, col, currentPiece, [
+        [1, 1],
+        [1, -1],
+        [-1, 1],
+        [-1, -1]
+      ]);
+    }
+
+    function getSlidingMoves(row, col, currentPiece, directions) {
+      const moves = [];
+
+      for (const [dr, dc] of directions) {
+        let r = row + dr;
+        let c = col + dc;
+
+        while (isInside(r, c)) {
+          const target = board[r][c];
+
+          if (!target) {
+            moves.push({ row: r, col: c });
+          } else {
+            if (target.color !== currentPiece.color) {
+              moves.push({ row: r, col: c });
+            }
+
+            break;
+          }
+
+          r += dr;
+          c += dc;
+        }
+      }
+
+      return moves;
+    }
+
+    function getKnightMoves(row, col, currentPiece) {
+      const moves = [];
+      const offsets = [
+        [2, 1],
+        [2, -1],
+        [-2, 1],
+        [-2, -1],
+        [1, 2],
+        [1, -2],
+        [-1, 2],
+        [-1, -2]
+      ];
+
+      for (const [dr, dc] of offsets) {
+        const r = row + dr;
+        const c = col + dc;
+
+        if (isInside(r, c)) {
+          const target = board[r][c];
+
+          if (!target || target.color !== currentPiece.color) {
+            moves.push({ row: r, col: c });
+          }
+        }
+      }
+
+      return moves;
+    }
+
+    function getKingMoves(row, col, currentPiece) {
+      const moves = [];
+
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (dr === 0 && dc === 0) continue;
+
+          const r = row + dr;
+          const c = col + dc;
+
+          if (isInside(r, c)) {
+            const target = board[r][c];
+
+            if (!target || target.color !== currentPiece.color) {
+              moves.push({ row: r, col: c });
+            }
+          }
+        }
+      }
+
+      // BUG: Castling ignores whether squares are under attack.
+      // It only checks that the path is empty and that the rook/king haven't moved.
+      if (!currentPiece.hasMoved) {
+        if (canCastle(row, col, "kingSide")) {
+          moves.push({ row, col: col + 2 });
+        }
+
+        if (canCastle(row, col, "queenSide")) {
+          moves.push({ row, col: col - 2 });
+        }
+      }
+
+      return moves;
+    }
+
+    function canCastle(row, col, side) {
+      const rookCol = side === "kingSide" ? 7 : 0;
+      const direction = side === "kingSide" ? 1 : -1;
+      const rook = board[row][rookCol];
+
+      if (!rook || rook.type !== "rook" || rook.hasMoved) {
+        return false;
+      }
+
+      let c = col + direction;
+
+      while (c !== rookCol) {
+        if (board[row][c]) {
+          return false;
+        }
+
+        c += direction;
+      }
+
+      return true;
+    }
+
+    function isInside(row, col) {
+      return row >= 0 && row < 8 && col >= 0 && col < 8;
+    }
+
+    function resetGame() {
+      board = createInitialBoard();
+      selected = null;
+      validMoves = [];
+      currentTurn = "white";
+      renderBoard();
+    }
+
+    resetGame();
+  </script>
+</body>
+</html>
